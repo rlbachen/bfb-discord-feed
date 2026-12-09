@@ -1,0 +1,44 @@
+name: discord-feed
+
+on:
+  schedule:
+    - cron: "*/30 * * * *"   # GitHub activity every 30 min
+    - cron: "17 13 * * *"    # papers daily at 13:17 UTC
+  workflow_dispatch:
+    inputs:
+      papers:
+        description: "Also run the paper feed"
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: discord-feed
+  cancel-in-progress: false
+
+jobs:
+  feed:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: GitHub activity
+        env:
+          DISCORD_WEBHOOK_GITHUB: ${{ secrets.DISCORD_WEBHOOK_GITHUB }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: python github_feed.py
+      - name: Papers
+        if: github.event.schedule == '17 13 * * *' || inputs.papers
+        env:
+          DISCORD_WEBHOOK_PAPERS: ${{ secrets.DISCORD_WEBHOOK_PAPERS }}
+        run: python paper_feed.py
+      - name: Save state
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898283+github-actions[bot]@users.noreply.github.com"
+          git add state.json
+          git diff --cached --quiet || (git commit -m "Update feed state" && git push)
